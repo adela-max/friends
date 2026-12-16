@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>六人行英文打卡</title>
+<meta name="claude:search" content="用《六人行》學英文的打卡 app。依三天一集的課表勾選每日任務，月曆顯示每天完成度、連續天數與總進度。">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#eef2f1;--card:#fff;--ink:#172b33;--muted:#5d7078;--line:#d5dfdd;--brand:#17525c;--on:#fff;--sun:#f2b33d}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1a1e;--card:#18262b;--ink:#e8f0ee;--muted:#9bb0b5;--line:#2c4046;--brand:#6fc3c4;--on:#0f1a1e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1a1e;--card:#18262b;--ink:#e8f0ee;--muted:#9bb0b5;--line:#2c4046;--brand:#6fc3c4;--on:#0f1a1e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Noto Sans TC","PingFang TC",sans-serif}
+main{max-width:560px;margin:auto;padding:18px 16px 48px}
+h1{font-size:1.35rem;margin:0}h2{font-size:1.05rem;margin:0 0 8px}
+p{margin:4px 0}.muted{color:var(--muted);font-size:.85rem}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-top:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;text-align:center}
+.stats b{display:block;font:800 1.7rem/1.2 "Bricolage Grotesque",sans-serif;color:var(--brand)}
+progress{width:100%;height:10px;accent-color:var(--brand)}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;min-height:40px;min-width:40px;padding:4px 12px;cursor:pointer}
+button.main{background:var(--brand);color:var(--on);border:0;width:100%;margin-top:10px;font-weight:700}
+label{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+input{width:24px;height:24px;flex:none;accent-color:var(--brand)}
+label:has(:checked) strong{text-decoration:line-through;color:var(--muted)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center;margin-top:8px}
+.cal button{min-width:0;padding:0;aspect-ratio:1;background:linear-gradient(to top,var(--sun) var(--p),transparent var(--p));font-size:.85rem}
+.cal button.full{color:#172b33;font-weight:800}
+.cal button.today{border:2px solid var(--brand)}
+.cal button.sel{outline:3px solid var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}td{padding:8px 4px;border-top:1px solid var(--line);vertical-align:top}
+pre{white-space:pre-wrap;font-size:.82rem;background:var(--bg);padding:10px;border-radius:8px}
+summary{cursor:pointer;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>《六人行》英文打卡</h1>
+<p class="muted" id="status">讀取紀錄中…</p>
+<div class="stats card"><div><b id="streak">0</b>連續天數</div><div><b id="days">0</b>打卡天數</div><div><b id="lessons">0</b>完成課數 /144</div></div>
+
+<section class="card">
+<div class="nav"><button id="prev" aria-label="上一課">‹</button><div style="text-align:center"><h2 id="title" style="margin:0"></h2><div class="muted" id="sub"></div></div><button id="next" aria-label="下一課">›</button></div>
+<progress id="bar" max="1" value="0" aria-label="本課進度"></progress>
+<div id="tasks"></div>
+<p class="muted" id="msg" aria-live="polite"></p>
+<button class="main" id="switch" hidden></button>
+<div id="ai" hidden><pre id="prompt"></pre><button id="copy">複製 AI 對話指令</button></div>
+</section>
+
+<section class="card">
+<div class="nav"><button id="mprev" aria-label="上個月">‹</button><h2 id="month" style="margin:0"></h2><button id="mnext" aria-label="下個月">›</button></div>
+<div class="cal" id="cal"></div>
+<p class="muted" id="detail"></p>
+</section>
+
+<section class="card"><h2>總進度（S1–S2 共 48 集）</h2><progress id="all" max="144" value="0"></progress><p class="muted" id="allText"></p>
+<details><summary>每月里程碑</summary><table id="plan"></table></details>
+<details><summary>執行心法</summary>
+<p>Day 1 不邊看邊查單字。</p><p>流利度優先於文法完美，錄音回放時再抓錯。</p><p>用手機英文語音聽寫測試發音。</p><p>12 月下旬先暖身試跑，元旦進入正式軌道。</p></details>
+</section>
+</main>
+<script>
+const LESSON=[
+["整集盲聽＋劇本掃盲",[["無字幕盲聽整集","22 分鐘不看劇本，記下聽不懂的時間點"],["雙語劇本掃盲標記","23 分鐘：標連音、片語動詞、5 個實用句型"]]],
+["精華跟讀＋發音矯正",[["帶劇本重聽精華片段","10 分鐘：2～3 個螢光筆最多的場景"],["影子跟讀","20 分鐘：難句反覆唸 3～5 遍"],["角色跟答＋30 秒模仿錄音","10 分鐘：3 題，3 秒內回答；修正 2 個字"]]],
+["職場造句＋脫稿輸出",[["外商造句＋45 秒自言自語","20 分鐘：改寫 3 句，挑 1 句延伸"],["2 分鐘脫稿複述＋錄音","15 分鐘：用 First of all、Turns out、In the end"],["無字幕驗收重聽","5 分鐘：重聽 Day 2 精華片段"]]]];
+const SUNDAY=[["背景音盲聽","45 分鐘：無字幕重聽本週 2 集"],["一人分飾兩角","10 分鐘：挑 1 段雙人對手戲"],["AI 全英實戰對話","10 分鐘：閒聊劇情＋2 題職場延伸題"]];
+const PLAN=[["2027/01","S1E01–08","累積 24 句；跟讀語速達角色 80%"],["2027/02","S1E09–16","累積 48 句；重聽理解 85%"],["2027/03","S1E17–24","新集盲聽 65～70%；連續複述 2 分鐘"],["2027/04","S2E01–08","累積 96 句；3 分鐘工作匯報"],["2027/05","S2E09–16","Small Talk；5 個工作情境演練"],["2027/06","S2E17–24","1 分鐘自介＋8 題行為面試錄音"]];
+const $=id=>document.getElementById(id),KEY="friends-checkin";
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+let done={},ready=false,ref=null,view=null,sel=ymd(new Date()),month=new Date(),queue=Promise.resolve(),shownDay=ymd(new Date());
+month.setDate(1);
+const ep=i=>{const e=Math.floor(i/3);return "S"+(Math.floor(e/24)+1)+"E"+String(e%24+1).padStart(2,"0")};
+const tasksOf=g=>g[0]==="w"?SUNDAY:LESSON[g%3][1];
+const keys=g=>tasksOf(g).map((t,i)=>g+":"+i);
+const complete=g=>keys(g).every(k=>done[k]);
+const lastDate=g=>keys(g).map(k=>done[k]||"").sort().pop();
+function current(){for(let i=0;i<144;i++)if(!complete(String(i))||lastDate(String(i))===ymd(new Date()))return String(i);return "143"}
+const sundayKey=()=>"w"+ymd(new Date());
+const home=()=>new Date().getDay()===0?sundayKey():current();
+const onDay=d=>Object.keys(done).filter(k=>done[k]===d);
+function level(d){const k=onDay(d);if(!k.length)return 0;if(k.some(x=>{const g=x.split(":")[0];return complete(g)&&lastDate(g)===d}))return 1;return Math.min(.8,k.length/3)}
+const label=g=>g[0]==="w"?"週日總複習":ep(+g)+" Day "+(g%3+1);
+function render(){
+ const g=view??home(),sun=g[0]==="w",list=tasksOf(g),n=keys(g).filter(k=>done[k]).length;
+ $("title").textContent=label(g);
+ $("sub").textContent=sun?"純聽複習＋AI 口說實戰":LESSON[g%3][0]+"｜第 "+(+g+1)+" 課";
+ $("bar").value=n/list.length;
+ $("tasks").innerHTML=list.map((t,i)=>{const d=done[g+":"+i];return `<label><input type="checkbox" data-k="${g}:${i}" ${d?"checked":""} ${ready?"":"disabled"}><span><strong>${t[0]}</strong><br><span class="muted">${t[1]}${d?"（"+d.slice(5).replace("-","/")+" 完成）":""}</span></span></label>`}).join("");
+ $("msg").textContent=n===list.length?"本課打卡完成！":"已完成 "+n+" / "+list.length;
+ $("prev").disabled=sun||+g===0;$("next").disabled=sun||+g===143;
+ const s=$("switch");
+ if(sun){s.hidden=false;s.textContent="今天想補課程進度"}
+ else if(complete(g)&&+g<143){s.hidden=false;s.textContent="繼續下一課"}
+ else if(view!==null&&view!==home()){s.hidden=false;s.textContent="回到今天"}
+ else s.hidden=true;
+ $("ai").hidden=!sun;
+ const c=Math.max(0,Math.floor((+current())/3));
+ $("prompt").textContent="I just watched Friends Season "+(Math.floor(c/24)+1)+" Episode "+(c%24+1)+". Let's have a 5-minute casual chat about what happened in this episode, and then ask me 2 workplace interview questions related to the theme of this episode. Correct my grammar naturally after I speak.";
+ const dates=new Set(Object.values(done));let st=0,d=new Date();
+ if(!dates.has(ymd(d)))d.setDate(d.getDate()-1);
+ while(dates.has(ymd(d))){st++;d.setDate(d.getDate()-1)}
+ const total=[...Array(144).keys()].filter(i=>complete(String(i))).length;
+ $("streak").textContent=st;$("days").textContent=dates.size;$("lessons").textContent=total;
+ $("all").value=total;$("allText").textContent=Math.round(total/1.44)+"%，讀完 "+Math.floor(total/3)+" 集左右";
+ calendar();
+}
+function calendar(){
+ const y=month.getFullYear(),m=month.getMonth(),today=ymd(new Date());
+ $("month").textContent=y+" 年 "+(m+1)+" 月";
+ let h=[..."日一二三四五六"].map(x=>`<span class="muted">${x}</span>`).join("")+"<span></span>".repeat(new Date(y,m,1).getDay());
+ for(let i=1;i<=new Date(y,m+1,0).getDate();i++){const d=ymd(new Date(y,m,i)),p=level(d);
+  h+=`<button data-d="${d}" class="${p===1?"full":""} ${d===today?"today":""} ${d===sel?"sel":""}" style="--p:${p*100}%" aria-label="${d} 完成度 ${Math.round(p*100)}%">${i}</button>`}
+ $("cal").innerHTML=h;
+ const k=onDay(sel);
+ $("detail").textContent=sel+"："+(k.length?k.map(x=>{const[g,i]=x.split(":");return label(g)+" "+tasksOf(g)[i][0]}).join("、"):"沒有打卡紀錄");
+}
+function save(){
+ try{localStorage.setItem(KEY,JSON.stringify(done))}catch(e){}
+ if(!ref)return;
+ queue=queue.then(()=>ref.set({done:{...done}})).then(()=>$("status").textContent="已同步儲存",()=>$("status").textContent="雲端儲存失敗，紀錄暫存在這台裝置");
+}
+$("tasks").onchange=e=>{const k=e.target.dataset.k;if(e.target.checked){done[k]=ymd(new Date())}else delete done[k];view=k.split(":")[0];sel=ymd(new Date());save();render()};
+$("prev").onclick=()=>{view=String(+(view??home())-1);render()};
+$("next").onclick=()=>{view=String(+(view??home())+1);render()};
+$("switch").onclick=()=>{const g=view??home();view=g[0]==="w"?current():complete(g)?String(+g+1):null;render()};
+$("mprev").onclick=()=>{month.setMonth(month.getMonth()-1);calendar()};
+$("mnext").onclick=()=>{month.setMonth(month.getMonth()+1);calendar()};
+$("cal").onclick=e=>{const d=e.target.dataset.d;if(d){sel=d;calendar()}};
+$("copy").onclick=()=>navigator.clipboard.writeText($("prompt").textContent).then(()=>$("copy").textContent="已複製",()=>$("copy").textContent="請長按文字複製");
+$("plan").innerHTML=PLAN.map(r=>`<tr><td>${r[0]}<br><b>${r[1]}</b></td><td>${r[2]}</td></tr>`).join("");
+document.addEventListener("visibilitychange",()=>{const t=ymd(new Date());if(!document.hidden&&t!==shownDay){shownDay=t;view=null;sel=t;render()}});
+function useLocal(msg){try{done=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}ready=true;$("status").textContent=msg;render()}
+render();
+(async()=>{
+ if(!window.claude?.use)return useLocal("紀錄儲存在這台裝置的瀏覽器");
+ try{
+  const[db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
+  const id=user&&await user.id();
+  if(!db||!id)return useLocal("紀錄儲存在這台裝置的瀏覽器");
+  const doc=db.doc("data/users/"+id+"/progress");
+  const timer=setTimeout(()=>$("status").textContent="雲端讀取較慢，請稍候或重新整理",10000);
+  doc.onSnapshot(s=>{
+   if(!s.exists&&s.metadata?.fromCache)return;
+   clearTimeout(timer);ref=doc;ready=true;
+   done=s.exists?{...s.data().done}:{};
+   $("status").textContent="紀錄已同步，換裝置也看得到";render();
+  },()=>{clearTimeout(timer);ref=null;useLocal("雲端暫時無法使用，紀錄存在這台裝置")});
+ }catch(e){useLocal("雲端暫時無法使用，紀錄存在這台裝置")}
+})();
+</script>
+</body>
+</html>
